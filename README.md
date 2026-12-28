@@ -4,7 +4,7 @@ Plugin for Obsidian to provide filtering on top-level folders in the File explor
 
 ## Overview
 
-File Explorer Filter adds a filter button to Obsidian's File explorer to switch the view between All folders or one specific top-level folder. Switch context without maintaining multiple notebooks - like OneNote sections.
+File Explorer Filter lets you switch between all folders and a single top-level folder in Obsidian's File explorer. Switch context without maintaining multiple notebooks - like OneNote sections.
 
 ![File Explorer Filter menu showing top-level folder filters in the Obsidian File explorer](docs/images/screenshot-desktop.png)
 
@@ -37,14 +37,24 @@ Open **Settings → Community plugins → Browse**, search for **File Explorer F
 
 ## Usage
 
-Select the filter icon in the File explorer toolbar, then choose **All folders** or a top-level folder such as **Career**. You can independently toggle **Hide names containing "[DONE]"**.
+How you open the filter menu depends on your device and Obsidian version:
+
+- **Desktop and older mobile versions:** Select the filter icon in the File explorer toolbar.
+- **Mobile with the native interface (Obsidian 1.16+):** Open the left sidebar, tap **⋯** next to **Files**, then tap **Filter folders**. For quicker access on phones, you can [add a navigation bar shortcut](https://obsidian.md/help/navigation#Navigation+bar) for **File Explorer Filter: Show filter menu**.
+
+| Desktop | Android |
+| :---: | :---: |
+| <img src="docs/images/screenshot-desktop-toolbar.png" width="388" alt="File explorer with the filter button highlighted at the right end of the toolbar"> | <img src="docs/images/screenshot-android.png" width="192" alt="Files menu with Filter folders highlighted between Show search filter and Collapse all"> |
+
+Choose **All folders** or a top-level folder such as **Career**. You can independently toggle **Hide names containing "[DONE]"**.
+
+The command palette also offers **File Explorer Filter: Show filter menu** and **File Explorer Filter: Toggle files and folders matching the name filter**.
+
+### Configuration
 
 Under **Settings > File Explorer Filter**, enable or disable the name-filter menu option and replace `[DONE]` with any non-empty text. Name matching is case-insensitive and can occur anywhere in a file or folder name; empty or whitespace-only settings are rejected.
 
-You can also use the command palette commands **File Explorer Filter: Show File Explorer Filter menu** and **File Explorer Filter: Toggle files and folders matching the name filter**.
-
-
-## How it Works
+## How It Works
 
 When the plugin loads, it waits for the workspace layout and then applies the saved folder and name filters to every File explorer view. It also reruns this setup when Obsidian rebuilds the explorer, and refreshes the view when files are created, deleted, or renamed.
 
