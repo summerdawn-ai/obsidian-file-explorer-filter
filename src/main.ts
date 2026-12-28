@@ -1,8 +1,11 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument -- Obsidian's public API contains intentionally untyped internals; the plugin narrows them at its boundaries. */
 import {
 	App,
+	type EventRef,
 	Menu,
+	type MenuItem,
 	Notice,
+	Platform,
 	Plugin,
 	PluginSettingTab,
 	setIcon,
@@ -11,6 +14,19 @@ import {
 	TFolder,
 	WorkspaceLeaf,
 } from "obsidian";
+
+// Obsidian builds the mobile Files menu through this undocumented workspace event.
+declare module "obsidian" {
+	interface Workspace {
+		on(name: "leaf-menu", callback: (menu: Menu, leaf: WorkspaceLeaf) => void): EventRef;
+	}
+}
+
+interface ExplorerMenuItem extends MenuItem {
+	section?: string;
+	iconEl?: HTMLElement;
+	setSubmenu?: () => Menu;
+}
 
 interface FileExplorerFilterSettings {
 	scope: string | null;
@@ -43,6 +59,7 @@ const DEFAULT_SETTINGS: FileExplorerFilterSettings = {
 
 const HIDDEN_CLASS = "file-explorer-filter-hidden";
 const BUTTON_CLASS = "file-explorer-filter-button";
+const FILTER_ICON = "lucide-list-filter";
 
 export default class FileExplorerFilterPlugin extends Plugin {
 	private filterSettings: FileExplorerFilterSettings = DEFAULT_SETTINGS;
@@ -63,6 +80,15 @@ export default class FileExplorerFilterPlugin extends Plugin {
 		this.registerEvent(
 			this.app.workspace.on("layout-change", () => this.setupExplorerViewsSafely()),
 		);
+		if (Platform.isMobile) {
+			this.registerEvent(
+				this.app.workspace.on("leaf-menu", (menu, leaf) => {
+					if (leaf.view.getViewType() === "file-explorer" && this.usesExplorerMenu(leaf)) {
+						this.addExplorerMenuItem(menu);
+					}
+				}),
+			);
+		}
 		this.registerEvent(this.app.vault.on("create", () => this.scheduleRefresh()));
 		this.registerEvent(this.app.vault.on("delete", () => this.scheduleRefresh()));
 		this.registerEvent(this.app.vault.on("rename", () => this.scheduleRefresh()));
@@ -70,6 +96,7 @@ export default class FileExplorerFilterPlugin extends Plugin {
 		this.addCommand({
 			id: "show-filter-menu",
 			name: "Show filter menu",
+			icon: FILTER_ICON,
 			callback: () => this.showFilterMenu(),
 		});
 		this.addCommand({
@@ -148,6 +175,11 @@ export default class FileExplorerFilterPlugin extends Plugin {
 		}
 	}
 
+	private usesExplorerMenu(leaf: WorkspaceLeaf): boolean {
+		// The redesigned drawer keeps a toolbar in the DOM even when its actions moved to ⋯.
+		return Platform.isMobile && !!leaf.view.containerEl?.querySelector(".nav-header.mod-no-buttons");
+	}
+
 	private setupExplorerViews(): void {
 		const activeContainers = new Set<HTMLElement>();
 
@@ -159,7 +191,10 @@ export default class FileExplorerFilterPlugin extends Plugin {
 			}
 			activeContainers.add(container);
 
-			if (!this.buttons.has(container)) {
+			if (this.usesExplorerMenu(leaf)) {
+				this.buttons.get(container)?.remove();
+				this.buttons.delete(container);
+			} else if (!this.buttons.has(container)) {
 				// On mobile the sidebar may render after layout-ready, so the toolbar
 				// can be absent on the first setup attempt.
 				const toolbar = container.querySelector<HTMLElement>(
@@ -174,7 +209,7 @@ export default class FileExplorerFilterPlugin extends Plugin {
 					button.setAttribute("aria-label", "Filter File explorer");
 					button.setAttribute("role", "button");
 					button.tabIndex = 0;
-					setIcon(button, "list-filter");
+					setIcon(button, FILTER_ICON);
 					this.registerDomEvent(button, "click", (event) =>
 						this.showFilterMenu(event),
 					);
@@ -212,8 +247,46 @@ export default class FileExplorerFilterPlugin extends Plugin {
 		this.refresh();
 	}
 
+	private addExplorerMenuItem(menu: Menu & { items?: ExplorerMenuItem[] }): void {
+		menu.addItem((item: ExplorerMenuItem) => {
+			item.setTitle("Filter folders").setIcon(FILTER_ICON).setSection("nav");
+			if (item.setSubmenu) {
+				this.populateFilterMenu(item.setSubmenu());
+			} else {
+				item.onClick(() => this.showFilterMenu());
+			}
+
+			// Native menus use the item order, not CSS. Locate Search without relying on its translated label.
+			const items = menu.items;
+			if (!Array.isArray(items)) {
+				return;
+			}
+			const search = items.findIndex(
+				(entry) => entry.section === "nav" && entry.iconEl?.querySelector(".lucide-search"),
+			);
+			const filter = items.indexOf(item);
+			if (search >= 0 && filter > search) {
+				items.splice(filter, 1);
+				items.splice(search, 0, item);
+			}
+		});
+	}
+
 	private showFilterMenu(event?: MouseEvent): void {
 		const menu = new Menu();
+		this.populateFilterMenu(menu);
+		if (event) {
+			menu.showAtMouseEvent(event);
+		} else {
+			const rect = this.buttons.values().next().value?.getBoundingClientRect();
+			menu.showAtPosition({
+				x: rect?.left ?? window.innerWidth / 2,
+				y: rect?.bottom ?? window.innerHeight / 2,
+			});
+		}
+	}
+
+	private populateFilterMenu(menu: Menu): void {
 		// Scope choices are limited to top-level folders, while descendants remain
 		// visible to preserve the selected folder's navigable tree context.
 		const rootFolders = this.app.vault
@@ -255,16 +328,6 @@ export default class FileExplorerFilterPlugin extends Plugin {
 						),
 					),
 			);
-		}
-
-		if (event) {
-			menu.showAtMouseEvent(event);
-		} else {
-			const button = this.buttons.values().next().value;
-			if (button) {
-				const rect = button.getBoundingClientRect();
-				menu.showAtPosition({ x: rect.left, y: rect.bottom });
-			}
 		}
 	}
 
